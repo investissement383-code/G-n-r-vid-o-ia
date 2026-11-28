@@ -1,0 +1,9 @@
+{
+  "name": "ai-video-generator-netlify-fal",
+  "version": "1.0.0",
+  "description": "Générateur vidéo IA sur Netlify Functions avec fal.ai",
+  "dependencies": {
+    "@fal-ai/client": "^1.5.0",
+    "dotenv": "^16.4.5"
+  }
+}
