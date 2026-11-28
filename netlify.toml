@@ -1,0 +1,18 @@
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/quota"
+  to = "/.netlify/functions/quota"
+  status = 200
+
+[[redirects]]
+  from = "/api/generate"
+  to = "/.netlify/functions/generate"
+  status = 200
+
+[[redirects]]
+  from = "/api/status/:jobId"
+  to = "/.netlify/functions/status?jobId=:jobId"
+  status = 200
