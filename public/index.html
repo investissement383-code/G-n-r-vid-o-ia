@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Studio Vidéo IA</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; padding: 20px; background: var(--bg); color: var(--text);
+      display: flex; justify-content: center; min-height: 100vh;
+    }
+    .container { width: 100%; max-width: 540px; }
+    .header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 20px;
+    }
+    .quota-badge {
+      background: #1e3a8a; color: #93c5fd; padding: 6px 12px;
+      border-radius: 20px; font-size: 0.85rem; font-weight: 600;
+    }
+    .card {
+      background: var(--card); padding: 20px; border-radius: 14px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+    }
+    label { display: block; margin-bottom: 8px; font-weight: 500; color: var(--muted); }
+    textarea, select {
+      width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #334155;
+      background: #0f172a; color: var(--text); font-size: 1rem; margin-bottom: 16px;
+    }
+    button {
+      width: 100%; padding: 14px; border: none; border-radius: 8px;
+      background: var(--accent); color: white; font-size: 1rem; font-weight: 600;
+      cursor: pointer; transition: background 0.2s;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .status-box {
+      margin-top: 20px; padding: 14px; border-radius: 8px;
+      background: #0f172a; display: none; text-align: center;
+    }
+    .error { color: #f87171; }
+    video { width: 100%; border-radius: 10px; margin-top: 15px; background: #000; }
+    .download-btn {
+      display: inline-block; margin-top: 12px; padding: 10px 18px;
+      background: #10b981; color: white; text-decoration: none;
+      border-radius: 8px; font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h2 style="margin:0;">Studio Vidéo IA</h2>
+      <span class="quota-badge" id="quotaDisplay">Chargement...</span>
+    </div>
+
+    <div class="card">
+      <label for="prompt">Décrivez votre scène vidéo</label>
+      <textarea id="prompt" rows="4" placeholder="Ex: Un plan drone cinématographique au coucher du soleil sur une ville moderne, lumière dorée..."></textarea>
+
+      <label for="aspectRatio">Format de la vidéo</label>
+      <select id="aspectRatio">
+        <option value="9:16">Vertical (9:16 - TikTok / Reels / Shorts)</option>
+        <option value="16:9">Paysage (16:9 - YouTube / Web)</option>
+        <option value="1:1">Carré (1:1 - Facebook / Instagram)</option>
+      </select>
+
+      <button id="generateBtn" onclick="startGeneration()">Générer la vidéo (Gratuit)</button>
+
+      <div class="status-box" id="statusBox"></div>
+      <div id="resultBox"></div>
+    </div>
+  </div>
+
+  <script>
+    let userId = localStorage.getItem('vid_user_id');
+    if (!userId) {
+      userId = 'usr_' + Math.random().toString(36).substring(2, 12);
+      localStorage.setItem('vid_user_id', userId);
+    }
+
+    async function loadQuota() {
+      const res = await fetch('/api/quota', { headers: { 'x-user-id': userId } });
+      const data = await res.json();
+      document.getElementById('quotaDisplay').textContent =
+        `${data.remaining}/${data.limit} essais gratuits`;
+      if (data.remaining <= 0) {
+        document.getElementById('generateBtn').disabled = true;
+      }
+    }
+
+    async function startGeneration() {
+      const prompt = document.getElementById('prompt').value;
+      const aspectRatio = document.getElementById('aspectRatio').value;
+      const btn = document.getElementById('generateBtn');
+      const statusBox = document.getElementById('statusBox');
+      const resultBox = document.getElementById('resultBox');
+
+      btn.disabled = true;
+      resultBox.innerHTML = '';
+      statusBox.style.display = 'block';
+      statusBox.className = 'status-box';
+      statusBox.textContent = 'Initialisation de la génération...';
+
+      try {
+        const res = await fetch('/api/generate', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-user-id': userId
+          },
+          body: JSON.stringify({ prompt, aspectRatio })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur serveur');
+
+        loadQuota();
+        pollStatus(data.jobId);
+      } catch (err) {
+        statusBox.classList.add('error');
+        statusBox.textContent = err.message;
+        btn.disabled = false;
+      }
+    }
+
+    function pollStatus(jobId) {
+      const statusBox = document.getElementById('statusBox');
+      const resultBox = document.getElementById('resultBox');
+      const btn = document.getElementById('generateBtn');
+
+      const interval = setInterval(async () => {
+        try {
+          const res = await fetch(`/api/status/${jobId}`);
+          const job = await res.json();
+
+          if (job.status === 'processing') {
+            statusBox.textContent = `Rendu vidéo en cours (${job.progress || 30}%)... Patientez.`;
+          } else if (job.status === 'completed') {
+            clearInterval(interval);
+            statusBox.style.display = 'none';
+            resultBox.innerHTML = `
+              <video controls autoplay loop src="${job.videoUrl}"></video>
+              <div style="text-align:center;">
+                <a href="${job.videoUrl}" target="_blank" download class="download-btn">Télécharger la vidéo</a>
+              </div>
+            `;
+            loadQuota();
+            btn.disabled = false;
+          } else if (job.status === 'failed') {
+            clearInterval(interval);
+            statusBox.classList.add('error');
+            statusBox.textContent = job.error || 'Échec de la génération.';
+            loadQuota();
+            btn.disabled = false;
+          }
+        } catch (e) {
+          clearInterval(interval);
+          statusBox.classList.add('error');
+          statusBox.textContent = 'Perte de connexion avec le serveur.';
+          btn.disabled = false;
+        }
+      }, 2500);
+    }
+
+    loadQuota();
+  </script>
+</body>
+</html>
